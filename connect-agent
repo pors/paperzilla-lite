@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+# Run on the agent computer. The connection does not depend on this folder.
+set -euo pipefail
+umask 077
+
+usage() {
+    cat <<'HELP'
+Connect to an existing Paperzilla Lite server. By default, print MCP settings
+for clients that accept mcpServers JSON. Merge the entry into your settings.
+
+  ./connect-agent --url URL [--skill]         Use the MCP address and OAuth
+  ./connect-agent --ssh user@host [--skill]   Use trusted SSH access to the Docker host
+  ./connect-agent --skill                     Install the skill in ~/.agents/skills
+
+Add --client codex to register the connection directly with the Codex CLI.
+Get the OAuth URL with ./setup --connect on the server. SSH requires a working
+noninteractive login and grants full Lite access.
+HELP
+}
+
+fail() {
+    printf '%s\n' "$1" >&2
+    exit 1
+}
+
+mode=
+target=
+client=
+skill=no
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --client)
+            [[ -z "$client" && ${2:-} == codex ]] || fail "Use --client codex or omit --client to print MCP settings."
+            client=$2
+            shift 2 ;;
+        --ssh|--url)
+            [[ -z "$mode" && $# -ge 2 ]] || fail "Choose one connection. See ./connect-agent --help."
+            mode=$1
+            target=$2
+            shift 2 ;;
+        --skill) skill=yes; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) usage >&2; exit 1 ;;
+    esac
+done
+if [[ -z "$mode" && ( "$skill" == no || -n "$client" ) ]]; then
+    usage
+    exit 1
+fi
+
+source_dir="$(cd "$(dirname "$0")" && pwd)/skills/paperzilla-lite"
+destination="$HOME/.agents/skills/paperzilla-lite"
+if [[ "$skill" == yes ]]; then
+    [[ -f "$source_dir/SKILL.md" && -f "$source_dir/agents/openai.yaml" ]] ||
+        fail "Extract the full Paperzilla Lite download first."
+    if [[ -e "$destination" || -L "$destination" ]]; then
+        if cmp -s "$source_dir/SKILL.md" "$destination/SKILL.md" &&
+           cmp -s "$source_dir/agents/openai.yaml" "$destination/agents/openai.yaml"; then
+            skill=installed
+        else
+            fail "A different skill exists at $destination. It was left unchanged. Omit --skill to connect only."
+        fi
+    fi
+fi
+
+# Ignore any project-only MCP entry in the folder where the download was extracted.
+cd "$HOME"
+name=paperzilla-lite
+if [[ "$client" == codex ]]; then
+    command -v codex >/dev/null || fail "Codex CLI is missing. Add the URL in MCP settings or install the CLI."
+    if codex mcp get "$name" --json >/dev/null 2>&1; then
+        fail "Codex already has a paperzilla-lite connection. Check /mcp. To add just the shortcut, run ./connect-agent --skill."
+    fi
+fi
+
+if [[ "$mode" == --ssh ]]; then
+    [[ "$target" =~ ^([A-Za-z0-9._][A-Za-z0-9._-]*@)?[A-Za-z0-9_][A-Za-z0-9._-]*$ ]] ||
+        fail "Use a host name, user@host or an SSH alias. Set a custom port in your SSH config."
+    ssh_bin=$(command -v ssh) || fail "Install an SSH client or use --url."
+    ssh_args=(-T -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=10 "$target")
+    # Discover exactly one labeled service on each startup, including after container replacement.
+    find_lite='export PATH="$PATH:$HOME/.orbstack/bin:/opt/homebrew/bin:/usr/local/bin"
+id=$(docker ps -q --filter label=org.paperzilla.lite.mcp=true) || exit 1
+case "$id" in
+    "") echo "No running Lite server. Run ./setup on the server." >&2; exit 1 ;;
+    *[!0-9a-f]*) echo "Multiple Lite servers found. Use an explicit --url." >&2; exit 1 ;;
+esac'
+    echo "Checking SSH access and the running Lite server..." >&2
+    "$ssh_bin" "${ssh_args[@]}" "$find_lite
+docker exec \"\$id\" paperzilla-lite connect >/dev/null" </dev/null >&2 ||
+        fail "Could not reach Lite. Try ssh $target first. Check key-based login and Docker access."
+    ssh_args+=("$find_lite
+exec docker exec -i \"\$id\" paperzilla-lite stdio")
+    if [[ "$client" == codex ]]; then
+        codex mcp add "$name" -- "$ssh_bin" "${ssh_args[@]}"
+    else
+        # SSH options and host are limited above. Escape the fixed multi-line command.
+        printf '{"mcpServers":{"paperzilla-lite":{"command":"ssh","args":['
+        separator=
+        for arg in "${ssh_args[@]}"; do
+            arg=${arg//\\/\\\\}
+            arg=${arg//\"/\\\"}
+            arg=${arg//$'\n'/\\n}
+            printf '%s"%s"' "$separator" "$arg"
+            separator=,
+        done
+        printf ']}}}\n'
+    fi
+elif [[ "$mode" == --url ]]; then
+    [[ "$target" =~ ^(https://[a-zA-Z0-9.-]+|http://(127\.0\.0\.1|localhost))(:[0-9]+)?/mcp$ ]] ||
+        fail "Use the full MCP URL from ./setup --connect. Try https://papers.example.org/mcp"
+    if [[ "$client" == codex ]]; then
+        codex mcp add "$name" --url "$target"
+        echo "If Codex still asks you to authenticate, run codex mcp login paperzilla-lite."
+    else
+        printf '{"mcpServers":{"paperzilla-lite":{"type":"http","url":"%s"}}}\n' "$target"
+    fi
+fi
+
+if [[ -n "$mode" && -z "$client" ]]; then
+    echo "Merge the printed entry into your agent's MCP settings. Keep your other servers." >&2
+fi
+if [[ "$mode" == --url ]]; then
+    echo "Sign in with your Lite owner password in the browser when prompted." >&2
+fi
+if [[ "$client" == codex ]]; then
+    echo "Restart Codex, open a new chat in any folder and check /mcp for paperzilla-lite."
+fi
+
+# Reserve stdout for copyable JSON in generic mode.
+exec >&2
+if [[ "$skill" == yes ]]; then
+    mkdir -p "$HOME/.agents/skills"
+    mkdir "$destination"
+    mkdir "$destination/agents"
+    cp "$source_dir/SKILL.md" "$destination/"
+    cp "$source_dir/agents/openai.yaml" "$destination/agents/"
+    echo 'Installed the optional $paperzilla-lite skill for this user.'
+elif [[ "$skill" == installed ]]; then
+    echo 'The $paperzilla-lite skill is already installed.'
+fi
+if [[ -z "$mode" ]]; then
+    echo "The skill needs an active paperzilla-lite MCP connection."
+fi
+echo "In a new chat, try the following message."
+if [[ "$skill" == no ]]; then
+    echo "Use the paperzilla-lite MCP server to set up my interests and show my first brief."
+else
+    echo '$paperzilla-lite Set up my interests and show my first brief.'
+fi

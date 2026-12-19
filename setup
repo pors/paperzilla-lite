@@ -1,0 +1,101 @@
+#!/usr/bin/env bash
+# Guided installation on a Docker host. Never source user-supplied settings.
+set -eu
+set +x
+umask 077
+cd "$(dirname "$0")"
+
+stop_setup() {
+    printf '\n%s\n' "$1" >&2
+    exit 1
+}
+
+if [[ ${1:-} == --help ]]; then
+    echo "Run ./setup in a terminal to start Lite. Existing .env files and passwords are kept."
+    echo "On first install, enter your domain for automatic HTTPS or press Enter for private access."
+    echo "Run ./setup --connect to show the connection steps for a running installation."
+    exit 0
+fi
+[[ $# == 0 || ( $# == 1 && $1 == --connect ) ]] || stop_setup "Run ./setup or ./setup --connect."
+if ! command -v docker >/dev/null && [[ -x "$HOME/.orbstack/bin/docker" ]]; then
+    export PATH="$HOME/.orbstack/bin:$PATH"
+fi
+command -v docker >/dev/null || stop_setup "Install Docker with Compose v2 first. See https://docs.docker.com/get-started/get-docker/"
+docker compose version >/dev/null 2>&1 || stop_setup "Install Docker Compose v2 and run ./setup again."
+docker info >/dev/null 2>&1 || stop_setup "Start Docker or OrbStack, then run ./setup again."
+unset LLM_API_KEY LLM_MODEL LLM_BASE_URL PUBLIC_URL LITE_PORT DAILY_INPUT_CHARS PDF_MEMORY COMPOSE_PROFILES
+[[ ! -L .env ]] || stop_setup "Use a regular file for .env."
+
+show_connection() {
+    local published
+    published=$(docker compose port lite 8765) || stop_setup "Lite is not running. Run ./setup to start it."
+    docker compose exec -T lite paperzilla-lite connect --verify-https --host-port "${published##*:}"
+}
+
+if [[ ${1:-} == --connect ]]; then
+    [[ -f .env ]] || stop_setup "First run ./setup on the server."
+    show_connection
+    exit 0
+fi
+[[ -t 0 ]] || stop_setup "Run ./setup in an interactive terminal on the server."
+
+echo "Paperzilla Lite  ·  1/3  Server and model"
+if [[ -f .env ]]; then
+    chmod 600 .env
+    echo "Using your existing .env. To change the model, edit that file and run ./setup again."
+else
+    echo "For public access, point a domain at this server and allow TCP ports 80 and 443."
+    echo "Enter that hostname to publish Lite with automatic HTTPS and browser sign-in."
+    echo "For private access on this computer or over SSH, leave it blank."
+    read -r -p "Hostname (e.g. papers.yourdomain.com) [private]: " domain
+    public_url=http://127.0.0.1:8765
+    if [[ -n "$domain" ]]; then
+        domain=$(printf '%s' "$domain" | LC_ALL=C tr '[:upper:]' '[:lower:]')
+        hostname_pattern='^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]([a-z0-9-]{0,61}[a-z0-9])$'
+        [[ ${#domain} -le 253 && "$domain" =~ $hostname_pattern && ! "$domain" =~ \.(local|internal|localhost|test|invalid|example|onion|arpa)$ ]] ||
+            stop_setup "Use a public hostname only, without https://, a port or a path. Run ./setup again."
+        public_url=https://$domain
+    fi
+
+    echo "For OpenAI press Enter. For another provider, enter its Chat Completions base URL."
+    read -r -p "Provider URL [https://api.openai.com/v1]: " url
+    url=${url:-https://api.openai.com/v1}
+    url=${url%/}
+    [[ "$url" == https://?* || "$url" == http://?* ]] || stop_setup "Include https:// and the API version (usually /v1)."
+    [[ "$url" != */chat/completions && "$url" != *"@"* && "$url" != *"?"* && "$url" != *"#"* ]] || stop_setup "Enter only the base URL, without credentials or /chat/completions."
+    read -r -p "Model ID from your provider: " model
+    [[ -n "$model" && "$model" != sk-* ]] || stop_setup "Use the model name here. The API key goes in the next field."
+    echo "The provider may charge for one connection check and for screening after you save a profile."
+    IFS= read -rs -p "Provider API key (hidden, leave empty for a keyless provider): " key
+    echo
+    if [[ "$url" == https://api.openai.com/v1 && -z "$key" ]]; then
+        stop_setup "OpenAI requires an API key. Run ./setup again when you have one."
+    fi
+    if [[ "$url" == http://* && -n "$key" ]]; then
+        stop_setup "Use an HTTPS provider URL to send a key. See docs/server.md for private local models."
+    fi
+    for value in "$url" "$model" "$key"; do
+        [[ "$value" != *"'"* && "$value" != *'\'* && "$value" != *[[:space:]]* ]] ||
+            stop_setup "A setting contains spaces or special characters. See docs/server.md for manual configuration."
+    done
+    # Quote literal values so Compose cannot expand dollar signs in a key.
+    (
+        set -C
+        {
+            printf 'PUBLIC_URL=%s\nLITE_PORT=8765\n' "$public_url"
+            if [[ -n "$domain" ]]; then
+                printf '%s\n' 'COMPOSE_PROFILES=https'
+            fi
+            printf "LLM_BASE_URL='%s'\nLLM_MODEL='%s'\nLLM_API_KEY='%s'\n" "$url" "$model" "$key"
+        } > .env
+    ) || stop_setup "Could not create .env. Check this folder's permissions."
+    unset key value
+    echo "Saved private settings in .env."
+fi
+echo "Paperzilla Lite  ·  2/3  Build and sign-in setup"
+echo "The first build downloads the software and can take several minutes."
+docker compose build || stop_setup "Build failed. Check Docker and your internet connection, then retry ./setup."
+docker compose run --rm --no-deps lite setup || stop_setup "Setup stopped. Check the message above, edit .env if needed and retry ./setup."
+echo "Paperzilla Lite  ·  3/3  Start the server"
+docker compose up -d --no-build || stop_setup "Check Docker and port 8765. Automatic HTTPS also needs free ports 80 and 443. See docs/server.md."
+show_connection

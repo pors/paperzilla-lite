@@ -1,0 +1,20 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+.ruff_cache/
+.coverage
+.env
+.env.*
+!.env.example
+data/
+work/
+*.sqlite*
+dist/
+build/
+.DS_Store
+
+# Personal client connections and local skill shortcuts
+/.codex/config.toml
+/.agents/skills/paperzilla-lite

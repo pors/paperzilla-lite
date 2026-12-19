@@ -1,0 +1,11 @@
+{
+	admin off
+	# OAuth callbacks and consent requests may include sensitive query strings.
+	log default {
+		exclude http.log.access http.log.error
+	}
+}
+
+{$PUBLIC_URL} {
+	reverse_proxy lite:8765
+}

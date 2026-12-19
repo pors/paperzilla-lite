@@ -1,0 +1,4 @@
+interface:
+  display_name: "Paperzilla Lite"
+  short_description: "Set up your arXiv feed and read the morning brief"
+  default_prompt: "Use $paperzilla-lite to give me my morning brief or guide me through setup if I’m new."

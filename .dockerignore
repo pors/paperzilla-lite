@@ -1,0 +1,9 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!src/
+!src/paperzilla_lite/
+!src/paperzilla_lite/*.py
+!src/paperzilla_lite/*.json
+!src/paperzilla_lite/*.html

@@ -1,0 +1,59 @@
+services:
+  caddy:
+    image: caddy:2-alpine
+    profiles: [https]
+    depends_on: [lite]
+    restart: unless-stopped
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+  lite:
+    labels:
+      org.paperzilla.lite.mcp: "true"
+    build:
+      context: .
+      target: lite
+    environment:
+      PUBLIC_URL: ${PUBLIC_URL:?Set PUBLIC_URL in .env}
+      LLM_BASE_URL: ${LLM_BASE_URL:?Set LLM_BASE_URL in .env}
+      LLM_MODEL: ${LLM_MODEL:?Set LLM_MODEL in .env}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      DAILY_INPUT_CHARS: ${DAILY_INPUT_CHARS:-500000}
+    ports:
+      - "127.0.0.1:${LITE_PORT:-8765}:8765"
+    volumes:
+      - state:/data
+      - jobs:/work
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  converter:
+    build:
+      context: .
+      target: converter
+    restart: unless-stopped
+    network_mode: none
+    volumes:
+      - jobs:/work
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m
+    mem_limit: ${PDF_MEMORY:-512m}
+    pids_limit: 64
+    cpus: 1
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+volumes:
+  state:
+  jobs:
+  caddy_data:
+  caddy_config:

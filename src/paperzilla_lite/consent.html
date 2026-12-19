@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Connect an agent · Paperzilla Lite</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#172e29;--accent:#a83d21;--line:#c8cabd;--paper:#fbfaf4}
+body{margin:0;color:var(--ink);background:#f1efe6;font:16px/1.5 "Avenir Next","Segoe UI",sans-serif}
+main{width:min(100%,34rem);margin:clamp(0px,5vh,52px) auto;background:var(--paper);
+padding:clamp(22px,6vw,46px);border-top:5px solid var(--ink);box-shadow:0 6px 24px #2229120c}
+header{display:flex;align-items:center;gap:10px;font:700 20px Georgia,serif;letter-spacing:-.6px}
+small{font:600 11px/1.3 "Courier New",monospace;letter-spacing:.13em;text-transform:uppercase;color:var(--accent)}
+h1{font:normal clamp(32px,6vw,42px)/1.1 Georgia,serif;letter-spacing:-1.3px;margin:32px 0 14px}
+p{margin:8px 0;overflow-wrap:anywhere}
+code{display:block;color:#4b5c55;font:13px/1.6 "Courier New",monospace;overflow-wrap:anywhere}
+fieldset{min-width:0;border:0;border-block:1px solid var(--line);margin:20px 0;padding:12px 0}
+fieldset label{display:flex;align-items:center;gap:11px;padding:7px 0}
+legend{font-size:13px;font-weight:600;padding:0 10px 0 0}
+input[type=checkbox]{accent-color:var(--ink);width:18px;height:18px;margin:0;flex-shrink:0}
+input[type=password]{width:100%;padding:12px 14px;font:inherit;border:1px solid #838e80;border-radius:4px;
+background:white;display:block;margin:7px 0 16px}
+.actions{display:flex;gap:12px;margin-top:22px}
+button{color:white;background:var(--ink);font-weight:600;line-height:1.3;font-family:inherit;font-size:16px;
+padding:14px 18px;flex:2;border:1px solid var(--ink);border-radius:4px;cursor:pointer;transition:background .16s}
+button:hover{background:#305849}
+button[value=deny]{background:none;color:var(--ink);flex:1}
+button[value=deny]:hover{background:#efede4}
+:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+aside{font-size:14px;color:#52635b}
+[role=alert]{color:var(--accent)}
+@media(max-width:420px){main{margin:0 auto}h1{margin-top:20px}.actions{gap:8px}button{padding:12px 8px}header{font-size:18px}}
+</style></head>
+<body><main>
+<header>
+<svg aria-hidden="true" width="31" height="34" viewBox="0 0 31 34">
+<path fill="#172e29" d="M1 4h6v25h17v4H1zM10 1h19v25H10z"/>
+<path fill="#fbfaf4" d="M14 6h11v2H14zm0 5h11v2H14z"/>
+<path fill="#bc4c2b" d="M16 17h9v15l-4.5-3-4.5 3z"/>
+</svg>Paperzilla <small>Lite</small></header>
+<h1>Connect your agent</h1>
+<p>Continue only if you started this request in <strong><bdi>$name</bdi></strong>. Check where you’ll return after signing in.</p>
+<code dir="ltr">$callback</code>
+<form method="post" action="/consent">
+<input type="hidden" name="ticket" value="$ticket">
+<input type="hidden" name="csrf" value="$csrf">
+<fieldset><legend>Allow this agent to</legend>$permissions</fieldset>
+<label for="password"><strong>Owner password</strong></label>
+<aside id="hint">Use the password you chose when installing Lite. Keep your model API key on the server.</aside>
+<input id="password" type="password" name="password" required autocomplete="current-password" aria-describedby="hint" maxlength="512">
+$error
+<aside>You can revoke access on the server. After connecting, ask your agent to set up Paperzilla Lite.</aside>
+<div class="actions"><button name="choice" value="allow">Connect agent</button>
+<button name="choice" value="deny" formnovalidate>Cancel</button></div>
+</form>
+</main></body></html>
