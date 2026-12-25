@@ -5,6 +5,7 @@ import sqlite3
 import time
 from contextlib import contextmanager
 from datetime import datetime
+from itertools import islice
 from typing import Literal
 from zoneinfo import ZoneInfo
 
@@ -156,23 +157,35 @@ class Store:
                 "SELECT * FROM papers WHERE id=? AND withdrawn=0", (paper_id,)
             ).fetchone()
 
-    def candidates(self, p: Profile, day: str):
+    def candidates(
+        self, p: Profile, day: str, *, since: str | None = None, matches_only=False, limit=None
+    ):
+        """One edition or an inclusive range, newest first, in the same order as the brief."""
         with self.db() as db:
             rows = db.execute(
                 """SELECT p.*,d.tier,d.interest,d.reason,r.pool,r.rrf,r.semantic_rank,r.keyword_rank,
                           c.state AS check_state,c.source,c.evidence FROM papers p
-                LEFT JOIN decisions d ON d.id=p.id AND d.revision=?
-                LEFT JOIN rankings r ON r.id=p.id AND r.revision=?
-                LEFT JOIN checks c ON c.id=p.id AND c.revision=?
-                WHERE p.edition=? AND p.withdrawn=0 ORDER BY d.tier DESC,r.rrf DESC,p.id""",
-                (p.revision(self.cfg),) * 3 + (day,),
-            ).fetchall()
-        watched = set(p.subjects)
-        return [
-            r
-            for r in rows
-            if any(c in watched or c.split(".")[0] in watched for c in r["categories"].split())
-        ]
+                LEFT JOIN decisions d ON d.id=p.id AND d.revision=:revision
+                LEFT JOIN rankings r ON r.id=p.id AND r.revision=:revision
+                LEFT JOIN checks c ON c.id=p.id AND c.revision=:revision
+                WHERE p.edition BETWEEN :start AND :end AND p.withdrawn=0
+                  AND (:minimum IS NULL OR d.tier >= :minimum)
+                ORDER BY p.edition DESC,d.tier DESC,r.rrf DESC,p.id""",
+                {
+                    "revision": p.revision(self.cfg),
+                    "start": since or day,
+                    "end": day,
+                    "minimum": p.minimum_tier if matches_only else None,
+                },
+            )
+            # Apply the limit after filtering cross-listed papers against the current subjects.
+            watched = set(p.subjects)
+            selected = (
+                r
+                for r in rows
+                if any(c in watched or c.split(".")[0] in watched for c in r["categories"].split())
+            )
+            return list(islice(selected, limit))
 
     def empty_edition(self, day, p, run):
         """Only report a quiet day if collection actually covered that local date."""
@@ -208,9 +221,7 @@ class Store:
         filtered = sum(r["rrf"] == 0 and r["tier"] is None for r in rows)
         uncertain = sum(r["tier"] == -1 for r in rows)
         checked = sum(r["check_state"] in ("html", "markdown") for r in rows)
-        selected = [
-            r for r in rows if scope == "all" or (r["tier"] or 0) >= (1 if p.adjacent else 2)
-        ]
+        selected = [r for r in rows if scope == "all" or (r["tier"] or 0) >= p.minimum_tier]
         stamp = digest(
             json.dumps(
                 [

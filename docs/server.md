@@ -152,6 +152,35 @@ If SSH can’t find Docker on a Mac with OrbStack, use
 ssh -T user@host 'cd ~/paperzilla-lite && export PATH="$HOME/.orbstack/bin:/opt/homebrew/bin:/usr/local/bin:$PATH" && docker --context orbstack compose exec -T lite paperzilla-lite stdio'
 ```
 
+## Private Atom and RSS feeds
+
+Feeds are off by default. From the Lite folder on the server, run
+
+```sh
+docker compose exec lite paperzilla-lite feed create
+```
+
+Copy one complete URL, including `?token=…`, into **Add feed** in your reader. Both links share one read-only key. Lite stores only its hash and shows the links once. A second `feed create` leaves working subscriptions alone.
+
+- **Private server** — A desktop reader can use the loopback link on the server itself or through the [SSH tunnel](#private-tunnel). Keep the tunnel open during refreshes. The direct SSH connection for an agent does not open a tunnel. A cloud reader cannot reach your loopback address.
+- **HTTPS server** — Use a reader you trust. A synced or hosted reader may store the link and papers on its servers. Keep query strings out of proxy logs and avoid sharing the link in chat, public subscription lists or online validators.
+
+Each item has the title, authors when available, abstract, match explanation or verified excerpt, and a link to the version on arXiv. The feed includes up to 100 matches from the last 30 local brief dates, newest day first. Dates correspond to midnight in your profile’s time zone. Within each day it follows `list_papers`, including your choice about related work. Your chat’s length limit applies only to the brief your agent writes.
+
+Refreshes read saved results without calling the model or downloading papers. The feed can start empty and fill in as screening finishes. If it stays empty, ask your agent to check the latest collection status. Changes to your interests apply to the feed automatically. Readers may keep items they already downloaded.
+
+**Lost or exposed a link?** Replace both links immediately, then update each reader with a new link.
+
+```sh
+docker compose exec lite paperzilla-lite feed rotate
+```
+
+To turn off both links while keeping your agent connected, run
+
+```sh
+docker compose exec lite paperzilla-lite feed disable
+```
+
 ## Optional skill
 
 The MCP server works on its own. For a named shortcut, install the [paperzilla-lite folder](../skills/paperzilla-lite) on the **agent’s computer** using the client’s skill installer. Keep `SKILL.md` and its folder together. The skill uses your existing MCP connection.
@@ -223,7 +252,7 @@ Replace `GRANT_ID` with the identifier of just the client you want to disconnect
 
 ## Reset the owner password
 
-Run the following on the server. Confirming the reset disconnects every agent. Reconnect with the new password. Your research preferences stay in place.
+Run the following on the server. Confirming the reset disconnects every agent and disables both feed links. Reconnect with the new password and [create new links](#private-atom-and-rss-feeds) if needed. Your research preferences stay in place.
 
 ```sh
 docker compose run --rm --no-deps lite setup --reset-password

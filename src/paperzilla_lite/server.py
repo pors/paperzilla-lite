@@ -20,6 +20,7 @@ from .arxiv import Arxiv
 from .auth import OAuth
 from .clients import ALLOWED, SCOPES
 from .consent import consent_handler
+from .feeds import feed_handler
 
 
 class Guard:
@@ -140,6 +141,8 @@ def create_app(store, *, background=True, http=None):
     for suffix in ("", "/mcp"):
         app.routes.insert(0, Route("/.well-known/oauth-protected-resource" + suffix, protected))
     app.routes.append(Route("/consent", consent_handler(provider), methods=["GET", "POST"]))
+    for kind in ("atom", "rss"):
+        app.routes.append(Route(f"/feed.{kind}", feed_handler(store, kind), methods=["GET"]))
     app.add_middleware(Guard, origin=provider.origin)
     original = app.router.lifespan_context
 

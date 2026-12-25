@@ -4,7 +4,7 @@ Get a personal arXiv brief in your AI agent. An always-on computer collects and 
 
 Use an MCP client with Streamable HTTP and OAuth for the default setup. **No plugin or skill is required.** The optional [skill](docs/server.md#optional-skill) adds the `$paperzilla-lite` shortcut and instructions for writing a brief.
 
-Already running Lite? [Connect your agent](#2-connect-your-agent) or [ask for your first brief](#3-describe-your-interests).
+Already running Lite? [Connect your agent](#2-connect-your-agent), [ask for your first brief](#3-describe-your-interests) or [subscribe in a feed reader](#optional-atom-or-rss).
 
 ## 1. Start the server once
 
@@ -71,5 +71,17 @@ If you see saved interests, say “Keep these and show me my brief” or describ
 Say **“Give me my Paperzilla Lite brief.”** Then try **“Read the second paper. What did they measure?”**
 
 The saved time sets the cutoff for new papers. To open a chat automatically, ask your agent to schedule the same prompt each morning at your chosen time and time zone. Check that the schedule was created. If your agent lacks scheduling, you can ask for the brief whenever you like.
+
+## Optional Atom or RSS
+
+Read matching papers in a feed reader. Your agent still writes the shorter morning brief in chat. After setting up your interests, run this once in the Lite folder **on the server**.
+
+```sh
+docker compose exec lite paperzilla-lite feed create
+```
+
+In your reader, choose **Add feed** and paste the complete **Atom** link. Use **RSS** if your reader prefers it. Both show the same papers. No password or plugin is needed.
+
+**Keep the link private.** Anyone with it can read your matches. If it starts with `http://127.0.0.1`, use a reader on that computer or [open a private tunnel](docs/server.md#private-tunnel) on the reader’s computer. [Replace a lost link or turn off the feed](docs/server.md#private-atom-and-rss-feeds).
 
 [Server settings and privacy](docs/server.md) · [Example brief](TEST_NOTES.md#sample-brief) · [MIT license](LICENSE)

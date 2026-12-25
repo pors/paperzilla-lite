@@ -13,6 +13,7 @@ import uvicorn
 from argon2 import PasswordHasher
 
 from .config import Settings
+from .feeds import manage_feed
 from .matching import ModelError, probe
 from .store import Store
 
@@ -89,13 +90,18 @@ def main():
     parser = argparse.ArgumentParser(prog="paperzilla-lite")
     sub = parser.add_subparsers(dest="command", required=True)
     setup = sub.add_parser("setup", help="Verify the model and set the first owner password")
-    setup.add_argument("--reset-password", action="store_true", help="Disconnect existing clients")
+    setup.add_argument("--reset-password", action="store_true", help="Revoke clients and feeds")
     connection = sub.add_parser("connect", help="Check Lite and show connection steps")
     connection.add_argument("--port", type=int, default=8765, help="Local service port")
     connection.add_argument("--host-port", type=int, help="Published port on the Docker host")
     connection.add_argument("--verify-https", action="store_true", help="Also test public HTTPS")
     sub.add_parser("stdio", help="Trusted local client with owner permissions")
     sub.add_parser("connections", help="List approved clients")
+    sub.add_parser("feed", help="Manage private Atom and RSS links").add_argument(
+        "action",
+        choices=["create", "rotate", "disable"],
+        help="Create both links once, replace both links, or stop all feed access",
+    )
     sub.add_parser("revoke", help="Disconnect a client").add_argument("grant_id")
     serve = sub.add_parser("serve")
     serve.add_argument("--host", default="127.0.0.1")
@@ -123,16 +129,19 @@ def main():
             if not args.reset_password:
                 print("Keeping the current password and connections.")
                 return
-            if input("Reset password and revoke all clients? [y/N] ").lower() != "y":
+            if input("Reset password and revoke all clients and feeds? [y/N] ").lower() != "y":
                 return
         hashed = new_password()
         with store.db(True) as db:
             db.execute("DELETE FROM credentials")
             db.execute("DELETE FROM grants")
+            db.execute("DELETE FROM settings WHERE key='feed'")
             db.execute(
                 "INSERT OR REPLACE INTO settings VALUES ('password',?)", (json.dumps(hashed),)
             )
         print("Owner password saved.")
+    elif args.command == "feed":
+        print(manage_feed(store, args.action))
     elif args.command == "connections":
         with store.db() as db:
             for row in db.execute("SELECT id,name,client,created FROM grants ORDER BY created"):

@@ -145,6 +145,10 @@ class Profile(BaseModel):
     def criteria(self):
         return {"interests": self.interests, "exclusions": self.exclusions}
 
+    @property
+    def minimum_tier(self):
+        return 1 if self.adjacent else 2
+
     def revision(self, cfg: Settings):
         # The model labels adjacent work even when hidden. Presentation is a local filter.
         return digest(
